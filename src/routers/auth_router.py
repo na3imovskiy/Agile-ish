@@ -11,8 +11,15 @@ from security import security, config, hashed, password_hash
 auth_router = APIRouter(prefix='/auth', tags=['Auth'])
 
 
-def get_user(user_data, session):
+def get_user_by_email(user_data, session):
     statement = select(User).where(User.email == user_data.email)
+    result = session.execute(statement)
+    user = result.scalar_one_or_none()
+
+    return user
+
+def get_user_by_id(user_id, session):
+    statement = select(User).where(User.id == int(user_id))
     result = session.execute(statement)
     user = result.scalar_one_or_none()
 
@@ -23,7 +30,7 @@ def register_user(
     session: Annotated[Session, Depends(get_session)],
     user_data: UserCreate
 ):
-    user = get_user(user_data, session)
+    user = get_user_by_email(user_data, session)
     
     if user:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='email is already registered')
@@ -45,7 +52,7 @@ def login(
     session: Annotated[Session, Depends(get_session)],
     response: Response
     ):
-    user = get_user(user_data, session)
+    user = get_user_by_email(user_data, session)
 
     if (
         user is None or
@@ -57,6 +64,19 @@ def login(
     token = security.create_access_token(uid=str(user.id))
     response.set_cookie(config.JWT_ACCESS_COOKIE_NAME, token)
     return {"access_token": token}
+
+@auth_router.get("/me", response_model=UserResponse)
+def get_me(
+    session: Annotated[Session, Depends(get_session)],
+    credentials = Depends(security.access_token_required)
+):
+    user = get_user_by_id(credentials.sub, session)
+
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+
+    return user
+
 
 # @auth_router.get("/protected", dependencies=[Depends(security.access_token_required)])
 # def protected():
