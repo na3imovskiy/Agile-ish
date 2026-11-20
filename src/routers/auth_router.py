@@ -1,37 +1,63 @@
-from fastapi import APIRouter, Depends, status, HTTPException
+from fastapi import APIRouter, Depends, status, HTTPException, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 from typing import Annotated
-from pwdlib import PasswordHash
 
 from database import get_session
-from schemas import UserResponse, UserCreate
+from schemas import UserResponse, UserCreate, UserLogin
 from models import User
+from security import security, config, hashed, password_hash
 
 auth_router = APIRouter(prefix='/auth', tags=['Auth'])
 
-password_hash = PasswordHash.recommended()
+
+def get_user(user_data, session):
+    statement = select(User).where(User.email == user_data.email)
+    result = session.execute(statement)
+    user = result.scalar_one_or_none()
+
+    return user
 
 @auth_router.post('/register', response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register_user(
     session: Annotated[Session, Depends(get_session)],
     user_data: UserCreate
 ):
-    statement = select(User).where(User.email == user_data.email)
-    result = session.execute(statement)
-
-    existing_user = result.scalar_one_or_none()
-
-    if existing_user:
+    user = get_user(user_data, session)
+    
+    if user:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='email is already registered')
 
     user = User(
         name=user_data.name,
         email=user_data.email,
-        hashed_password=password_hash.hash(user_data.password)
+        hashed_password=hashed(user_data.password)
     )
 
     session.add(user)
     session.commit()
 
     return user
+
+@auth_router.post("/login")
+def login(
+    user_data: UserLogin,
+    session: Annotated[Session, Depends(get_session)],
+    response: Response
+    ):
+    user = get_user(user_data, session)
+
+    if (
+        user is None or
+        not password_hash.verify(user_data.password, user.hashed_password)
+    ):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='Incorrect email or password')
+
+
+    token = security.create_access_token(uid=str(user.id))
+    response.set_cookie(config.JWT_ACCESS_COOKIE_NAME, token)
+    return {"access_token": token}
+
+# @auth_router.get("/protected", dependencies=[Depends(security.access_token_required)])
+# def protected():
+#     return {"data": "TOP_SECRET"}

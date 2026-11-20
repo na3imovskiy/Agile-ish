@@ -22,6 +22,11 @@ class UserPatch(BaseModel):
     email: str | None = None
     password: str | None = None
 
+class UserLogin(BaseModel):
+    email: str
+    password: str
+
+
 
 class Project(BaseModel):
     pass
