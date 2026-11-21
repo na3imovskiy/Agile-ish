@@ -5,7 +5,7 @@ from typing import Annotated
 
 from database import get_session
 from schemas import UserResponse, UserCreate, UserLogin
-from models import User
+from models import User, UserRoles
 from security import security, config, hashed, password_hash
 
 auth_router = APIRouter(prefix='/auth', tags=['Auth'])
@@ -22,6 +22,29 @@ def get_user_by_id(user_id, session):
     statement = select(User).where(User.id == int(user_id))
     result = session.execute(statement)
     user = result.scalar_one_or_none()
+
+    return user
+
+def get_current_user(
+    session: Annotated[Session, Depends(get_session)],
+    credentials = Depends(security.access_token_required)
+    ):
+    print("TOKEN SUBJECT:", credentials.sub)
+    user_id = int(credentials.sub)
+    user = session.get(User, user_id)
+
+    print("FOUND USER:", user)
+
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='unathorized')
+    
+    return user
+
+def require_admin(
+    user: Annotated[User, Depends(get_current_user)]
+    ):
+    if user.role != UserRoles.ADMIN:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='user have to be an admin')
 
     return user
 
@@ -67,14 +90,8 @@ def login(
 
 @auth_router.get("/me", response_model=UserResponse)
 def get_me(
-    session: Annotated[Session, Depends(get_session)],
-    credentials = Depends(security.access_token_required)
+    user = Depends(get_current_user)
 ):
-    user = get_user_by_id(credentials.sub, session)
-
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
-
     return user
 
 

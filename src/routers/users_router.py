@@ -3,10 +3,11 @@ from typing import Annotated
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
-from models import User
+from models import User, UserRoles
 from schemas import UserCreate, UserResponse, UserPatch, UserPut
 from database import get_session
 from security import hashed
+from routers.auth_router import get_current_user
 
 users_router = APIRouter(
     tags=['Users']
@@ -107,8 +108,12 @@ def patch_user(
 @users_router.delete('/users/{user_id}', status_code=status.HTTP_204_NO_CONTENT)
 def delete_user(
     session: Annotated[Session, Depends(get_session)],
-    user_id: int
+    user_id: int,
+    current_user=Depends(get_current_user)
 ):
+    if not (current_user.id == user_id or current_user.role == UserRoles.ADMIN):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="you don't have rights to do this")
+    
     statement = select(User).where(User.id == user_id)
     result = session.execute(statement)
 

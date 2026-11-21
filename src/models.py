@@ -18,7 +18,9 @@ class ProjectStatus(str, Enum):
     COMPLETED = 'completed'
     CANCELED = 'canceled'
 
-
+class UserRoles(str, Enum):
+    USER = 'user'
+    ADMIN = 'admin'
 
 class User(Base):
     __tablename__ = 'users'
@@ -27,6 +29,11 @@ class User(Base):
     name: Mapped[str]
     email: Mapped[str] = mapped_column(unique=True)
     hashed_password: Mapped[str]
+    role: Mapped[UserRoles] = mapped_column(
+        SQLAlchemyEnum(UserRoles, name='user_roles'),
+        default=UserRoles.USER,
+        nullable=False
+    )
 
 class Project(Base):
     __tablename__ = 'projects'
