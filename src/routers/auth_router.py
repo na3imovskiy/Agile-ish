@@ -85,7 +85,7 @@ def login(
 
 
     token = security.create_access_token(uid=str(user.id))
-    response.set_cookie(config.JWT_ACCESS_COOKIE_NAME, token)
+    security.set_access_cookies(token, response)
     return {"access_token": token}
 
 @auth_router.get("/me", response_model=UserResponse)

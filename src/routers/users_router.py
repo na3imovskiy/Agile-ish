@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Header
 from typing import Annotated
 from sqlalchemy.orm import Session
 from sqlalchemy import select
@@ -6,7 +6,7 @@ from sqlalchemy import select
 from models import User, UserRoles
 from schemas import UserCreate, UserResponse, UserPatch, UserPut
 from database import get_session
-from security import hashed
+from security import hashed, require_csrf
 from routers.auth_router import get_current_user
 
 users_router = APIRouter(
@@ -105,7 +105,11 @@ def patch_user(
 
     return user
 
-@users_router.delete('/users/{user_id}', status_code=status.HTTP_204_NO_CONTENT)
+@users_router.delete(
+    '/users/{user_id}', 
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_csrf)]
+)
 def delete_user(
     session: Annotated[Session, Depends(get_session)],
     user_id: int,
