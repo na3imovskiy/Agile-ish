@@ -4,16 +4,20 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 
 from models import User, UserRoles
-from schemas import UserCreate, UserResponse, UserPatch, UserPut
+from schemas import UserResponse, UserPatch, UserPut
 from database import get_session
-from security import hashed, require_csrf
-from routers.auth_router import get_current_user
+from security import hashed
+from routers.auth_router import get_current_user, require_admin
 
 users_router = APIRouter(
     tags=['Users']
 )
 
-@users_router.get('/users/', response_model=list[UserResponse])
+@users_router.get(
+    '/users/', 
+    response_model=list[UserResponse],
+    dependencies=[Depends(require_admin)]
+)
 def get_users(
     session: Annotated[Session, Depends(get_session)]
 ):
@@ -26,43 +30,31 @@ def get_users(
 @users_router.get('/users/{user_id}', response_model=UserResponse)
 def get_user(
     session: Annotated[Session, Depends(get_session)],
-    user_id: int
+    user_id: int,
+    current_user: Annotated[User, Depends(get_current_user)]
 ):
-    statement = select(User).where(User.id == user_id)
-    result = session.execute(statement)
-
-    user = result.scalar_one_or_none()
+    if user_id != current_user.id and current_user.role != UserRoles.ADMIN:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="you don't have rights to do it")
+    
+    user = session.get(User, user_id)
 
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='no such user')
 
     return user
 
-@users_router.post('/users/', response_model=UserResponse)
-def post_user(
-    session: Annotated[Session, Depends(get_session)],
-    user_data: UserCreate
-):
-    user = User(
-        name = user_data.name,
-        email = user_data.email,
-        hashed_password = f"{user_data.password}+_hashed"
-    )
-    session.add(user)
-    session.commit()
-
-    return user
-
-@users_router.put('/users/{user_id}')
+@users_router.put('/users/{user_id}', response_model=UserResponse)
 def put_user(
     session: Annotated[Session, Depends(get_session)],
     user_id: int,
-    user_data: UserPut
+    user_data: UserPut,
+    current_user: Annotated[User, Depends(get_current_user)],
+    csrf_token: Annotated[str, Header(alias="X-CSRF-TOKEN")]
 ):
-    statement = select(User).where(User.id == user_id)
-    result = session.execute(statement)
-
-    user = result.scalar_one_or_none()
+    if user_id != current_user.id and current_user.role != UserRoles.ADMIN:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="you don't have rights to do it")
+    
+    user = session.get(User, user_id)
 
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='no such user')
@@ -83,18 +75,24 @@ def put_user(
 def patch_user(
     session: Annotated[Session, Depends(get_session)],
     user_id: int,
-    user_data: UserPatch
+    user_data: UserPatch,
+    current_user: Annotated[User, Depends(get_current_user)],
+    csrf_token: Annotated[str, Header(alias="X-CSRF-TOKEN")]
 ):
-    statement = select(User).where(User.id == user_id)
-    result = session.execute(statement)
+    if user_id != current_user.id and current_user.role != UserRoles.ADMIN:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="you don't have rights to do it")
 
-    user = result.scalar_one_or_none()
+    user = session.get(User, user_id)
 
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='no such user')
 
     data = user_data.model_dump(exclude_unset=True)
 
+
+    if not data:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='no fields to update')
+    
     for key, value in data.items():
         if key == 'password':
             setattr(user, 'hashed_password', hashed(value))
@@ -107,21 +105,18 @@ def patch_user(
 
 @users_router.delete(
     '/users/{user_id}', 
-    status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_csrf)]
+    status_code=status.HTTP_204_NO_CONTENT
 )
 def delete_user(
     session: Annotated[Session, Depends(get_session)],
     user_id: int,
-    current_user=Depends(get_current_user)
+    current_user: Annotated[User, Depends(get_current_user)],
+    csrf_token: Annotated[str, Header(alias="X-CSRF-TOKEN")]
 ):
-    if not (current_user.id == user_id or current_user.role == UserRoles.ADMIN):
+    if user_id != current_user.id and current_user.role != UserRoles.ADMIN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="you don't have rights to do this")
     
-    statement = select(User).where(User.id == user_id)
-    result = session.execute(statement)
-
-    user = result.scalar_one_or_none()
+    user = session.get(User, user_id)
 
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='no such user')

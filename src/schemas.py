@@ -22,7 +22,6 @@ class UserPatch(BaseModel):
     name: str | None = None
     email: str | None = None
     password: str | None = None
-    role: UserRoles | None = None
 
 class UserLogin(BaseModel):
     email: str
