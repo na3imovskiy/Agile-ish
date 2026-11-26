@@ -43,14 +43,10 @@ class TaskResponse(BaseModel):
     status: TaskStatus
     project_id: int
 
-class TaskPut(BaseModel):
-    title: str
-    project_id: int
+class TaskUserPut(BaseModel):
     status: TaskStatus
 
-class TaskPatch(BaseModel):
-    title: str | None = None
-    project_id: int | None = None
+class TaskUserPatch(BaseModel):
     status: TaskStatus | None = None 
 
 class ProjectCreate(BaseModel):
