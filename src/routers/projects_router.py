@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 
 from database import get_session
-from schemas import ProjectCreate, ProjectResponse
+from schemas import ProjectCreate, ProjectResponse, ProjectPatch, UserResponse
 from models import Project, User, UsersProjects, UserRoles
 from routers.auth_router import get_current_user
 
@@ -13,30 +13,18 @@ projects_router = APIRouter(
     tags=['Projects']
 )
 
-@projects_router.post('/projects/', status_code=status.HTTP_201_CREATED, response_model=ProjectResponse)
-def post_project(
+@projects_router.get('/projects/all', response_model=list[ProjectResponse])
+def get_all_projects(
     session: Annotated[Session, Depends(get_session)],
-    project_data: ProjectCreate,
     current_user: Annotated[User, Depends(get_current_user)],
-    csrf_token: Annotated[str, Header(alias="X-CSRF-TOKEN")]
 ):
-    project = Project(
-        title = project_data.title
-    )
+    if current_user.role != UserRoles.ADMIN:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='not enough rights')
 
-    session.add(project)
-    session.flush()
+    statement = select(Project)
+    projects = session.execute(statement).scalars().all()
 
-    creator = UsersProjects(
-        user_id = current_user.id,
-        project_id = project.id
-    )
-
-    session.add(creator)
-    session.commit()
-    session.refresh(project)
-
-    return project
+    return projects
 
 @projects_router.get('/projects/', response_model=list[ProjectResponse])
 def get_projects(
@@ -77,6 +65,30 @@ def get_project(
 
     return project
 
+@projects_router.post('/projects/', status_code=status.HTTP_201_CREATED, response_model=ProjectResponse)
+def post_project(
+    session: Annotated[Session, Depends(get_session)],
+    project_data: ProjectCreate,
+    current_user: Annotated[User, Depends(get_current_user)],
+    csrf_token: Annotated[str, Header(alias="X-CSRF-TOKEN")]
+):
+    project = Project(
+        title = project_data.title
+    )
+
+    session.add(project)
+    session.flush()
+
+    creator = UsersProjects(
+        user_id = current_user.id,
+        project_id = project.id
+    )
+
+    session.add(creator)
+    session.commit()
+    session.refresh(project)
+
+    return project
     
 @projects_router.delete('/projects/{project_id}', status_code=status.HTTP_204_NO_CONTENT)
 def delete_project(
@@ -96,6 +108,61 @@ def delete_project(
     session.delete(project)
     session.commit()
 
+@projects_router.patch('/projects/{project_id}')
+def patch_project(
+    session: Annotated[Session, Depends(get_session)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    csrf_token: Annotated[str, Header(alias='X-CSRF-TOKEN')],
+    project_id: int,
+    project_data: ProjectPatch
+):
+    if current_user.role != UserRoles.ADMIN:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='not enough rights')
+
+    project = session.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='no such project')
+
+    data = project_data.model_dump(exclude_unset=True)
+    if not data:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='empty request')
+
+    for key, value in data.items():
+        setattr(project, key, value)
+
+    session.commit()
+    session.refresh(project)
+
+    return project
+
+@projects_router.get('/projects/{project_id}/users', response_model=list[UserResponse])
+def get_project_users(
+    session: Annotated[Session, Depends(get_session)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    project_id: int
+):
+    project = session.get(Project, project_id)
+    if project is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail='no such project'
+        )
+
+    if current_user.role != UserRoles.ADMIN:
+        membership = session.get(UsersProjects, (current_user.id, project_id))
+        if membership is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail='not enough rights'
+            )
+
+    statement = (
+        select(User)
+        .join(UsersProjects, UsersProjects.user_id == User.id)
+        .where(UsersProjects.project_id == project_id)
+    )
+
+    return session.execute(statement).scalars().all()
 
 @projects_router.post('/projects/{project_id}/users')
 def add_user_to_project(
@@ -150,17 +217,11 @@ def delete_user_from_project(
     if current_user.role != UserRoles.ADMIN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=' not enough rights')
     
-    statement = (
-        select(UsersProjects)
-        .where(
-            UsersProjects.user_id == user_id,
-            UsersProjects.project_id == project_id
-        )
-    )
+    user_in_project = session.get(UsersProjects, (user_id, project_id))
 
-    user_in_project = session.execute(statement).scalar_one_or_none()
     if user_in_project is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='this user in not in this project')
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="this user in not in this project or this project doens't exist")
 
     session.delete(user_in_project)
     session.commit()
+

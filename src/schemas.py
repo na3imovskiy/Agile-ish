@@ -29,9 +29,6 @@ class UserLogin(BaseModel):
 
 
 
-class Project(BaseModel):
-    pass
-
 class TaskCreate(BaseModel):
     title: str
     project_id: int
@@ -49,6 +46,8 @@ class TaskUserPut(BaseModel):
 class TaskUserPatch(BaseModel):
     status: TaskStatus | None = None 
 
+
+
 class ProjectCreate(BaseModel):
     title: str
 
@@ -56,3 +55,7 @@ class ProjectResponse(BaseModel):
     id: int
     title: str
     status: ProjectStatus
+
+class ProjectPatch(BaseModel):
+    title: str | None = None
+    status: ProjectStatus | None = None

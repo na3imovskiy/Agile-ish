@@ -34,6 +34,7 @@ def check_project(
             detail="You are not in this project",
         )  
 
+    return project
 
 
 @tasks_router.get('/{project_id}/tasks/', response_model=list[TaskResponse])

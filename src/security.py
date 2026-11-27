@@ -7,7 +7,7 @@ def hashed(password):
     return password_hash.hash(password)
 
 config = AuthXConfig()
-config.JWT_SECRET_KEY = "SECRET KEY"
+config.JWT_SECRET_KEY = "ed06472801c3eb40d664a2282c5f0de280ffc95c0485cac733c38430924970ad"
 config.JWT_ACCESS_COOKIE_NAME = "my_access_token"
 config.JWT_TOKEN_LOCATION = ["cookies"]
 config.JWT_COOKIE_CSRF_PROTECT=True

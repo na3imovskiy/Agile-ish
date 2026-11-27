@@ -29,11 +29,8 @@ def get_current_user(
     session: Annotated[Session, Depends(get_session)],
     credentials = Depends(security.access_token_required)
     ):
-    print("TOKEN SUBJECT:", credentials.sub)
     user_id = int(credentials.sub)
     user = session.get(User, user_id)
-
-    print("FOUND USER:", user)
 
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='unathorized')
