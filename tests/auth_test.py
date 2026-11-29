@@ -73,8 +73,6 @@ def test_login(client):
 
     assert register_response.status_code == 201
 
-    register_data = register_response.json()
-
     login_response = client.post(
         '/auth/login',
         json={
@@ -108,8 +106,6 @@ def test_invalid_login(client, email, password):
     )
 
     assert register_response.status_code == 201
-
-    register_data = register_response.json()
 
     login_response = client.post(
         '/auth/login',
