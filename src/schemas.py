@@ -1,30 +1,30 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 
 from models import TaskStatus, ProjectStatus, UserRoles
 
 class UserResponse(BaseModel):
     id: int
     name: str
-    email: str
+    email: EmailStr
     role: UserRoles
 
 class UserCreate(BaseModel):
     name: str
-    email: str
+    email: EmailStr
     password: str
 
 class UserPut(BaseModel):
     name: str
-    email: str
+    email: EmailStr
     password: str
 
 class UserPatch(BaseModel):
     name: str | None = None
-    email: str | None = None
+    email: EmailStr | None = None
     password: str | None = None
 
 class UserLogin(BaseModel):
-    email: str
+    email: EmailStr
     password: str
 
 

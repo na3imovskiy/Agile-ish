@@ -11,9 +11,9 @@ dependencies = [
     "alembic>=1.20.1",
     "authx>=1.7.1",
     "fastapi>=0.162.0",
-    "httpx>=0.29.0",
     "psycopg[binary]>=3.3.6",
     "pwdlib[argon2]>=0.3.1",
+    "pydantic[email]>=2.14.1",
     "pyjwt>=2.15.1",
     "python-dotenv>=1.2.4",
     "python-multipart>=0.0.32",
@@ -31,6 +31,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "httpx>=0.29.0",
+    "httpx2>=2.16.2",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
 ]
