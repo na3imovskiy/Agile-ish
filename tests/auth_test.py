@@ -3,37 +3,7 @@ from sqlalchemy.orm import Session
 
 from models import User
 
-default_user_data = {
-    'name': 'Test User',
-    'email': 'test_email@example.com',
-    'password': 'test-password'
-}
-
-@pytest.fixture
-def registered_client(client):
-    response = client.post(
-        '/auth/register',
-        json=default_user_data
-    )
-    assert response.status_code == 201
-    return client
-
-@pytest.fixture
-def authenticated_client(registered_client):
-    login_response = registered_client.post(
-        '/auth/login',
-        json={
-            'email': default_user_data['email'],
-            'password': default_user_data['password']
-        }
-    )
-
-    assert login_response.status_code == 200
-
-    login_data = login_response.json()
-    assert 'access_token' in login_data
-
-    return registered_client
+from conftest import default_user_data
 
 
 def test_register_user(client, test_engine):
