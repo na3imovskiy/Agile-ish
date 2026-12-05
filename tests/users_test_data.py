@@ -10,6 +10,12 @@ different_user_data = {
     'password': 'second-password'    
 }
 
+admin_user_data = {
+    'name': 'Admin User',
+    'email': 'admin_email@example.com',
+    'password': 'admin-password'    
+}
+
 put_data = {
     'name': 'new_name', 
     'email': 'new_email@example.com', 
