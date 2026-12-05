@@ -1,0 +1,220 @@
+import pytest
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+
+from schemas import ProjectStatus
+from models import Project, UsersProjects
+from users_test import register_second_user
+
+def create_project(client_obj):
+    response = client_obj.post(
+        '/projects',
+        json={
+            'title': 'first_title'
+        },
+        headers={'X-CSRF-TOKEN': client_obj.cookies.get('csrf_access_token')}
+    )
+    return response
+
+def add_user_to_project_request(client_obj, project_id, user_id):
+    return client_obj.post(
+        f"/projects/{project_id}/users",
+        params={"user_id": user_id},
+        headers={
+            "X-CSRF-TOKEN": client_obj.cookies.get("csrf_access_token")
+        },
+    )
+
+
+
+def test_get_all_projects(authenticated_admin_client):
+    get_response = authenticated_admin_client.get('/projects/all')
+    assert get_response.status_code == 200
+    assert get_response.json() == []
+
+    create_project(authenticated_admin_client)
+    create_project(authenticated_admin_client)
+    
+
+    second_get_response = authenticated_admin_client.get('/projects/all')
+    assert second_get_response.status_code == 200
+
+    second_data = second_get_response.json()
+    assert len(second_data) == 2
+
+def test_get_all_projects_user(authenticated_client):
+    get_response = authenticated_client.get('/projects/all')
+    assert get_response.status_code == 403
+    assert get_response.json() == {'detail': 'not enough rights'}
+
+def test_get_projects(authenticated_client, authenticated_admin_client):
+    get_response = authenticated_client.get('/projects/')
+    assert get_response.status_code == 200
+    assert get_response.json() == []
+
+    create_project(authenticated_admin_client)
+    create_project(authenticated_admin_client)
+    
+    second_get_response = authenticated_client.get('/projects/')
+    assert second_get_response.status_code == 200
+
+    second_data = second_get_response.json()
+    assert len(second_data) == 2
+
+def test_get_project(authenticated_admin_client):
+    create_data = create_project(authenticated_admin_client).json()
+    response = authenticated_admin_client.get(
+        f'/projects/{create_data['id']}'
+    )
+    assert response.status_code == 200
+    assert response.json() == create_data
+
+def test_get_nonexisting_project(authenticated_admin_client):
+    response = authenticated_admin_client.get(
+        '/projects/-1'
+    )
+    assert response.status_code == 404
+    assert response.json() == {'detail': 'no sucj project'}
+
+def test_post_project_admin(authenticated_admin_client):
+    response = create_project(authenticated_admin_client)
+    assert response.status_code == 201
+
+    get_response = authenticated_admin_client.get(
+        '/projects/'
+    )
+    assert get_response.status_code == 200
+
+    get_data = get_response.json()
+    assert get_data == [{'id': 1, 'title': 'first_title', 'status': ProjectStatus.TODO}]
+
+def test_post_project_user(authenticated_client, test_engine):
+    response = create_project(authenticated_client)
+    assert response.status_code == 403
+
+    with Session(test_engine) as session:
+        projects = session.scalars(select(Project)).all()
+        assert len(projects) == 0
+
+
+
+def test_add_user_to_nonexistent_project(authenticated_admin_client):
+    response = add_user_to_project_request(
+        authenticated_admin_client,
+        project_id=-1,
+        user_id=1,
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "no such project"
+
+def test_add_nonexistent_user_to_project(authenticated_admin_client):
+    create_response = create_project(authenticated_admin_client)
+    assert create_response.status_code == 201
+
+    project_id = create_response.json()["id"]
+
+    response = add_user_to_project_request(
+        authenticated_admin_client,
+        project_id=project_id,
+        user_id=-1,
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "no such user"
+
+def test_add_user_to_project(authenticated_admin_client, test_engine):
+    create_response = create_project(authenticated_admin_client)
+    assert create_response.status_code == 201
+    project_id = create_response.json()["id"]
+
+    registration_response = register_second_user(authenticated_admin_client)
+    user_id = registration_response.json()["id"]
+
+    response = add_user_to_project_request(
+        authenticated_admin_client,
+        project_id=project_id,
+        user_id=user_id,
+    )
+
+    assert response.status_code == 200
+
+    with Session(test_engine) as session:
+        membership = session.get(UsersProjects, (user_id, project_id))
+        assert membership is not None
+
+def test_add_user_to_project_twice(authenticated_admin_client):
+    create_response = create_project(authenticated_admin_client)
+    assert create_response.status_code == 201
+    project_id = create_response.json()["id"]
+
+    registration_response = register_second_user(authenticated_admin_client)
+    user_id = registration_response.json()["id"]
+
+    first_response = add_user_to_project_request(
+        authenticated_admin_client,
+        project_id=project_id,
+        user_id=user_id,
+    )
+    assert first_response.status_code == 200
+
+    second_response = add_user_to_project_request(
+        authenticated_admin_client,
+        project_id=project_id,
+        user_id=user_id,
+    )
+
+    assert second_response.status_code == 409
+
+def test_patch_project_admin(authenticated_admin_client, test_engine):
+    create_response = create_project(authenticated_admin_client)
+    assert create_response.json()['status'] == ProjectStatus.TODO
+
+    response = authenticated_admin_client.patch(
+        '/projects/{project_id}',
+        json={
+            'status': ProjectStatus.CANCELED
+        }
+    )
+    assert response.status_code == 200
+
+    with Session(test_engine) as session:
+        project = session.get(Project, create_response.json()['id'])
+        assert project is not None
+        assert project.status == ProjectStatus.CANCELED
+
+def test_patch_project_user(authenticated_client, test_engine):
+    create_response = create_project(authenticated_client)
+    create_data = create_response.json()
+    assert create_data['status'] == ProjectStatus.TODO
+
+    response = authenticated_client.patch(
+        f'/projects/{create_data['id']}',
+        json={
+            'status': ProjectStatus.CANCELED
+        }
+    )
+    assert response.status_code == 403
+
+    with Session(test_engine) as session:
+        project = session.get(Project, create_response.json()['id'])
+        assert project is not None
+        assert project.status == ProjectStatus.TODO
+
+def test_patch_nonexisting_project(authenticated_admin_client):
+    response = authenticated_admin_client.patch(
+        '/projects/-1',
+        json={
+            'status': ProjectStatus.CANCELED
+        }
+    )
+    assert response.status_code == 404
+
+def test_empty_patch_project(authenticated_admin_client):
+    create_data = create_project(authenticated_admin_client).json()
+    response = authenticated_admin_client.patch(
+        f'/projects/{create_data['id']}',
+        json={}
+    )
+    assert response.status_code == 400
+

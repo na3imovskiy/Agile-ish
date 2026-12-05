@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from database import get_session
 from schemas import ProjectCreate, ProjectResponse, ProjectPatch, UserResponse
 from models import Project, User, UsersProjects, UserRoles
-from routers.auth_router import get_current_user
+from routers.auth_router import get_current_user, require_admin
 
 projects_router = APIRouter(
     tags=['Projects']
@@ -65,7 +65,11 @@ def get_project(
 
     return project
 
-@projects_router.post('/projects/', status_code=status.HTTP_201_CREATED, response_model=ProjectResponse)
+@projects_router.post(
+        '/projects/', 
+        status_code=status.HTTP_201_CREATED, 
+        response_model=ProjectResponse,
+        dependencies=[Depends(require_admin)])
 def post_project(
     session: Annotated[Session, Depends(get_session)],
     project_data: ProjectCreate,
