@@ -37,7 +37,7 @@ def check_project(
     return project
 
 
-@tasks_router.get('/{project_id}/tasks/', response_model=list[TaskResponse])
+@tasks_router.get('/projects/{project_id}/tasks/', response_model=list[TaskResponse])
 def get_tasks(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[User, Depends(get_current_user)],

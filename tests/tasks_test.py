@@ -77,7 +77,7 @@ def test_get_tasks_admin(authenticated_admin_client):
     assert second_task.status_code == 201
 
     response = authenticated_admin_client.get(
-        f'/{project_id}/tasks/'
+        f'/projects/{project_id}/tasks/'
     )
 
     assert response.status_code == 200
@@ -130,7 +130,7 @@ def test_get_tasks_user(
     assert task_response.status_code == 201
 
     response = authenticated_client.get(
-        f'/{project_id}/tasks/'
+        f'/projects/{project_id}/tasks/'
     )
 
     assert response.status_code == 200
@@ -147,7 +147,7 @@ def test_get_tasks_user_not_in_project(
     project_id = project_response.json()['id']
 
     response = authenticated_client.get(
-        f'/{project_id}/tasks/'
+        f'/projects/{project_id}/tasks/'
     )
 
     assert response.status_code == 403
