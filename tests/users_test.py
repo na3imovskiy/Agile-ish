@@ -1,6 +1,7 @@
 import pytest
 from sqlalchemy.orm import Session
 from sqlalchemy import select
+from faker import Faker
 
 from models import User
 from users_test_data import (
@@ -13,8 +14,9 @@ from users_test_data import (
     user_id_parameter
 )
 from schemas import UserRoles
-from security import password_hash
+from security import password_hash, hashed
 
+fake = Faker('ru_RU')
 
 def register_second_user(client_obj):
     response = client_obj.post(
@@ -23,6 +25,19 @@ def register_second_user(client_obj):
     )
     assert response.status_code == 201
     return response.json()
+
+def register_random_user(session):
+    user = User(
+        name=fake.name(),
+        email=fake.email(),
+        hashed_password=hashed('password123'),
+        role=UserRoles.USER
+    )
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+
+    return user
 
 
 def get_user_id(test_engine, email):
@@ -73,6 +88,40 @@ def test_get_users(authenticated_admin_client):
     )
 
     assert len(data) == 2
+
+def test_get_users_pagination(authenticated_admin_client, test_engine):
+    with Session(test_engine) as session:
+        for _ in range(24):
+            register_random_user(session)
+
+    response = authenticated_admin_client.get('/users/?limit=10&offset=0')
+
+    assert response.status_code == 200
+    first_page = response.json()
+    assert len(first_page) == 10
+
+    response = authenticated_admin_client.get('/users/?limit=10&offset=10')
+
+    assert response.status_code == 200
+    second_page = response.json()
+    assert len(second_page) == 10
+
+    response = authenticated_admin_client.get('/users/?limit=10&offset=20')
+
+    assert response.status_code == 200
+    third_page = response.json()
+    assert len(third_page) == 5
+
+    all_ids = [
+        user['id']
+        for page in (first_page, second_page, third_page)
+        for user in page
+    ]
+
+    assert len(all_ids) == len(set(all_ids))
+
+    response = authenticated_admin_client.get('/users/')
+    assert response.status_code == 200
 
 
 # GET USER

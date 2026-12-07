@@ -6,10 +6,10 @@ from models import Project, UsersProjects
 from users_test import register_second_user
 
 
-def create_project(client_obj):
+def create_project(client_obj, title='first_title'):
     response = client_obj.post(
         '/projects',
-        json={'title': 'first_title'},
+        json={'title': title},
         headers={
             'X-CSRF-TOKEN': client_obj.cookies.get('csrf_access_token')
         }
@@ -114,6 +114,46 @@ def test_get_project_not_member(authenticated_client, authenticated_admin_client
 
     assert response.status_code == 404
     assert response.json()['detail'] == 'no such project'
+
+def test_get_all_projects_pagination(authenticated_admin_client):
+    created_projects = []
+
+    for i in range(25):
+        response = create_project(
+            authenticated_admin_client,
+            title=f'Project {i + 1}'
+        )
+        assert response.status_code == 201
+        created_projects.append(response.json())
+
+    response = authenticated_admin_client.get(
+        '/projects/all?limit=10&offset=0'
+    )
+    assert response.status_code == 200
+    first_page = response.json()
+    assert len(first_page) == 10
+
+    response = authenticated_admin_client.get(
+        '/projects/all?limit=10&offset=10'
+    )
+    assert response.status_code == 200
+    second_page = response.json()
+    assert len(second_page) == 10
+
+    response = authenticated_admin_client.get(
+        '/projects/all?limit=10&offset=20'
+    )
+    assert response.status_code == 200
+    third_page = response.json()
+    assert len(third_page) == 5
+
+    all_projects = first_page + second_page + third_page
+    all_ids = [project['id'] for project in all_projects]
+
+    assert len(all_ids) == len(set(all_ids))
+
+    expected_ids = [project['id'] for project in created_projects]
+    assert all_ids == expected_ids
 
 
 # POST PROJECT

@@ -158,6 +158,52 @@ def test_get_tasks_nonexistent_project(authenticated_admin_client):
 
     assert response.status_code == 404
 
+def test_get_tasks_pagination(authenticated_admin_client):
+    project_response = create_project(authenticated_admin_client)
+    assert project_response.status_code == 201
+
+    project_id = project_response.json()['id']
+
+    created_tasks = []
+
+    for i in range(25):
+        response = create_task(
+            authenticated_admin_client,
+            project_id,
+            title=f'Task {i + 1}'
+        )
+        assert response.status_code == 201
+        created_tasks.append(response.json())
+
+    response = authenticated_admin_client.get(
+        f'/projects/{project_id}/tasks/?limit=10&offset=0'
+    )
+    assert response.status_code == 200
+    first_page = response.json()
+    assert len(first_page) == 10
+
+    response = authenticated_admin_client.get(
+        f'/projects/{project_id}/tasks/?limit=10&offset=10'
+    )
+    assert response.status_code == 200
+    second_page = response.json()
+    assert len(second_page) == 10
+
+    response = authenticated_admin_client.get(
+        f'/projects/{project_id}/tasks/?limit=10&offset=20'
+    )
+    assert response.status_code == 200
+    third_page = response.json()
+    assert len(third_page) == 5
+
+    all_tasks = first_page + second_page + third_page
+    all_ids = [task['id'] for task in all_tasks]
+
+    assert len(all_ids) == len(set(all_ids))
+
+    expected_ids = [task['id'] for task in created_tasks]
+    assert all_ids == expected_ids
+
 
 # GET TASK
 
