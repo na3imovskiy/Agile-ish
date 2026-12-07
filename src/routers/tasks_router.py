@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status, HTTPException, Header
+from fastapi import APIRouter, Depends, status, HTTPException, Header, Query
 from typing import Annotated
 from sqlalchemy.orm import Session
 from sqlalchemy import select
@@ -41,12 +41,20 @@ def check_project(
 def get_tasks(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[User, Depends(get_current_user)],
-    project_id: int
+    project_id: int,
+    limit: Annotated[int, Query(ge=1, le=100)]=10,
+    offset: Annotated[int, Query(ge=0)]=0
 ):
     check_project(session, project_id, current_user)
 
-    statement = select(Task).where(Task.project_id == project_id)
-    tasks = session.execute(statement).scalars().all()
+    statement = (
+        select(Task)
+        .where(Task.project_id == project_id)
+        .order_by(Task.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    tasks = session.scalars(statement).all()
 
     return tasks
 

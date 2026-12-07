@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Header
+from fastapi import APIRouter, Depends, HTTPException, status, Header, Query
 from typing import Annotated
 from sqlalchemy.orm import Session
 from sqlalchemy import select
@@ -19,12 +19,18 @@ users_router = APIRouter(
     dependencies=[Depends(require_admin)]
 )
 def get_users(
-    session: Annotated[Session, Depends(get_session)]
+    session: Annotated[Session, Depends(get_session)],
+    limit: Annotated[int, Query(ge=1, le=100)]=10,
+    offset: Annotated[int, Query(ge=0)]=0
 ):
-    statement = select(User)
-    result = session.execute(statement)
+    statement = (
+        select(User)
+        .order_by(User.id)
+        .limit(limit)
+        .offset(offset)
+    )
 
-    users = result.scalars().all()
+    users = session.scalars(statement).all()
     return users
 
 @users_router.get('/users/{user_id}', response_model=UserResponse)

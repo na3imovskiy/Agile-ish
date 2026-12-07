@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status, HTTPException, Header
+from fastapi import APIRouter, Depends, status, HTTPException, Header, Query
 from typing import Annotated
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,28 +17,38 @@ projects_router = APIRouter(
 def get_all_projects(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[User, Depends(get_current_user)],
+    limit: Annotated[int, Query(ge=1, le=100)]=10,
+    offset: Annotated[int, Query(ge=0)]=0
 ):
     if current_user.role != UserRoles.ADMIN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='not enough rights')
 
-    statement = select(Project)
-    projects = session.execute(statement).scalars().all()
+    statement = (
+        select(Project)
+        .order_by(Project.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    projects = session.scalars(statement).all()
 
     return projects
 
 @projects_router.get('/projects/', response_model=list[ProjectResponse])
 def get_projects(
     session: Annotated[Session, Depends(get_session)],
-    current_user: Annotated[User, Depends(get_current_user)]
+    current_user: Annotated[User, Depends(get_current_user)],
+    limit: Annotated[int, Query(ge=1, le=100)]=10,
+    offset: Annotated[int, Query(ge=0)]=0
 ):
     statement = (
         select(Project)
         .join(UsersProjects, UsersProjects.project_id == Project.id)
         .where(UsersProjects.user_id == current_user.id)
+        .order_by(Project.id)
+        .limit(limit)
+        .offset(offset)
     )
-    result = session.execute(statement)
-
-    projects = result.scalars().all()
+    projects = session.scalars(statement).all()
 
     return projects
 
@@ -143,7 +153,9 @@ def patch_project(
 def get_project_users(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[User, Depends(get_current_user)],
-    project_id: int
+    project_id: int,
+    limit: Annotated[int, Query(ge=1, le=100)]=10,
+    offset: Annotated[int, Query(ge=0)]=0
 ):
     project = session.get(Project, project_id)
     if project is None:
@@ -164,9 +176,12 @@ def get_project_users(
         select(User)
         .join(UsersProjects, UsersProjects.user_id == User.id)
         .where(UsersProjects.project_id == project_id)
+        .order_by(User.id)
+        .limit(limit)
+        .offset(offset)
     )
 
-    return session.execute(statement).scalars().all()
+    return session.scalars(statement).all()
 
 @projects_router.post('/projects/{project_id}/users')
 def add_user_to_project(
