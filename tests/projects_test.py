@@ -1,3 +1,4 @@
+import pytest
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
@@ -155,6 +156,27 @@ def test_get_all_projects_pagination(authenticated_admin_client):
     expected_ids = [project['id'] for project in created_projects]
     assert all_ids == expected_ids
 
+@pytest.mark.parametrize(
+        'limit, offset',
+        [
+            (0, 0),
+            (-1, 0),
+            (101, 0),
+            (10, -1),
+            (-1, -1),
+            (101, -1),
+        ]
+)
+def test_get_all_projects_pagination_invalid(authenticated_admin_client, limit, offset):
+    project_response = create_project(authenticated_admin_client)
+    assert project_response.status_code == 201
+
+    project_id = project_response.json()['id']
+
+    response = authenticated_admin_client.get(
+        f'/projects/all?limit={limit}&offset={offset}'
+    )
+    assert response.status_code == 422
 
 # POST PROJECT
 

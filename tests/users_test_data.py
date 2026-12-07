@@ -41,3 +41,12 @@ user_id_parameter = [
     2,
     999
 ]
+
+invalid_pagination_parameter = [
+    (0, 0),
+    (-1, 0),
+    (101, 0),
+    (10, -1),
+    (-1, -1),
+    (101, -1),
+]

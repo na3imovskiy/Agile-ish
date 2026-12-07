@@ -11,7 +11,8 @@ from users_test_data import (
     put_data,
     patch_data,
     patch_data_list,
-    user_id_parameter
+    user_id_parameter,
+    invalid_pagination_parameter
 )
 from schemas import UserRoles
 from security import password_hash, hashed
@@ -123,7 +124,15 @@ def test_get_users_pagination(authenticated_admin_client, test_engine):
     response = authenticated_admin_client.get('/users/')
     assert response.status_code == 200
 
+@pytest.mark.parametrize(
+        'limit, offset',
+        invalid_pagination_parameter
+    )
+def test_get_users_invalid_pagination(authenticated_admin_client, limit, offset):
+    response = authenticated_admin_client.get(f'/users/?limit={limit}&offset={offset}')
+    assert response.status_code == 422
 
+    
 # GET USER
 
 def test_get_user(authenticated_client, test_engine):
