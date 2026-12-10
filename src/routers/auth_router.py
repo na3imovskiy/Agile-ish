@@ -1,7 +1,9 @@
+import os
 from fastapi import APIRouter, Depends, status, HTTPException, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 from typing import Annotated
+
 
 from database import get_session
 from schemas import UserResponse, UserCreate, UserLogin
@@ -91,6 +93,32 @@ def get_me(
 ):
     return user
 
+@auth_router.post('/register/admin', response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+def register_admin(
+    session: Annotated[Session, Depends(get_session)],
+    user_data: UserCreate,
+    admin_secret: str
+):
+    env_secret = os.getenv('ADMIN_REGISTRATION_SECRET')
+    if admin_secret != env_secret:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='wrong secret')
+    
+    user = get_user_by_email(user_data, session)
+    
+    if user:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='email is already registered')
+
+    user = User(
+        name=user_data.name,
+        email=user_data.email,
+        hashed_password=hashed(user_data.password),
+        role=UserRoles.ADMIN
+    )
+
+    session.add(user)
+    session.commit()
+
+    return user
 
 # @auth_router.get("/protected", dependencies=[Depends(security.access_token_required)])
 # def protected():
